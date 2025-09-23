@@ -94,11 +94,16 @@ export const profitTrackerRouter = createTRPCRouter({
       })
     );
 
-    // Calculate combined metrics
-    const combinedProfit = walletsWithTransactions.reduce(
-      (sum, wallet) => sum + wallet.estimatedProfit,
+    // Calculate combined metrics - emphasize XLM earnings as primary
+    const totalXlmEarned = walletsWithTransactions.reduce(
+      (sum, wallet) => sum + wallet.totalXlmReceived,
       0
     );
+    const totalTradingVolume = walletsWithTransactions.reduce(
+      (sum, wallet) => sum + wallet.totalHollowvoxSold,
+      0
+    );
+    const combinedProfit = totalXlmEarned; // Profit is the XLM earned
     const combinedActionFund = walletsWithTransactions.reduce(
       (sum, wallet) => sum + wallet.actionFundAllocation,
       0
@@ -125,7 +130,11 @@ export const profitTrackerRouter = createTRPCRouter({
 
     return {
       wallets: walletsWithTransactions,
-      combinedProfit: Math.max(0, combinedProfit),
+      // Primary metrics - XLM focused
+      totalXlmEarned: Math.max(0, totalXlmEarned),
+      totalTradingVolume: Math.max(0, totalTradingVolume),
+      combinedProfit: Math.max(0, combinedProfit), // Keep for backward compatibility
+      // Fund allocations
       combinedActionFund: Math.max(0, combinedActionFund),
       combinedImpactFund: Math.max(0, combinedImpactFund),
       combinedLiquidity: Math.max(0, combinedLiquidity),
@@ -358,10 +367,11 @@ export const profitTrackerRouter = createTRPCRouter({
 
         for (const wallet of walletsToUpdate) {
           try {
-            // Fetch fresh data from Stellar
-            const stellarData = await stellarService.analyzeWalletActivity(
-              wallet.address
-            );
+            // Use optimized method if available, fallback to original
+            const stellarData =
+              await stellarService.analyzeWalletActivityOptimized(
+                wallet.address
+              );
 
             // console.log("stellarData", stellarData);
 

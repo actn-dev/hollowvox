@@ -124,6 +124,12 @@ export const profitTrackerWalletsTable = createTable(
     name: d.text("name", { length: 255 }).notNull(),
     color: d.text("color", { length: 7 }).notNull(),
     description: d.text("description"),
+    // Sync tracking for optimized trade fetching
+    lastSyncCursor: d.text("last_sync_cursor"),
+    lastSyncDate: d.integer("last_sync_date", { mode: "timestamp" }),
+    isHistoricalSyncComplete: d
+      .integer("is_historical_sync_complete", { mode: "boolean" })
+      .default(false),
     createdAt: d
       .integer("created_at", { mode: "timestamp" })
       .notNull()
@@ -185,6 +191,8 @@ export const profitTrackerTransactionsTable = createTable(
     issuer: d.text("issuer", { length: 56 }),
     counterparty: d.text("counterparty", { length: 56 }),
     poolShares: d.real("pool_shares"),
+    // Store Stellar cursor for this trade (used for pagination)
+    stellarCursor: d.text("stellar_cursor", { length: 100 }),
     createdAt: d
       .integer("created_at", { mode: "timestamp" })
       .notNull()

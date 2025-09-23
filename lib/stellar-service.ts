@@ -1,6 +1,12 @@
 import { Horizon } from "stellar-sdk";
-import { z } from "zod";
-import { fi } from "zod/v4/locales";
+
+import { eq, desc, sum, count } from "drizzle-orm";
+import { db } from "~/server/db";
+import {
+  profitTrackerWalletsTable,
+  profitTrackerTransactionsTable,
+} from "~/server/db/schema/other";
+
 const server = new Horizon.Server("https://horizon.stellar.org");
 // Types for Stellar API responses
 export interface StellarTransaction {
@@ -195,10 +201,10 @@ export class StellarService {
 
   async analyzeWalletActivity(walletAddress: string): Promise<{
     currentBalances: Record<string, number>;
-    totalHollowvoxSold: number;
-    totalXlmReceived: number;
-    averageSellPrice: number;
-    estimatedProfit: number;
+    totalHollowvoxSold: number; // Trading volume: total HOLLOWVOX tokens sold
+    totalXlmReceived: number; // PRIMARY METRIC: total XLM earned from sales
+    averageSellPrice: number; // Price per HOLLOWVOX token
+    estimatedProfit: number; // Same as totalXlmReceived - actual profit in XLM
     actionFundAllocation: number;
     impactFundAllocation: number;
     totalLiquidityProvided: number;
@@ -267,10 +273,10 @@ export class StellarService {
         }
       }
 
-      // Calculate metrics
-      const estimatedProfit = totalXlmReceived;
+      // Calculate metrics - Primary focus on XLM earnings
+      const estimatedProfit = totalXlmReceived; // Profit = XLM earned from HOLLOWVOX sales
 
-      // Calculate Action Token commitments (20% of profits)
+      // Calculate fund allocations based on XLM earnings
       const actionFundAllocation = estimatedProfit * 0.1; // 10% for $ACTION purchases
       const impactFundAllocation = estimatedProfit * 0.1; // 10% for Impact Fund
 
@@ -473,6 +479,301 @@ export class StellarService {
         trades: [],
       };
     }
+  }
+
+  // Optimized method using database storage and cursor tracking
+  async analyzeWalletActivityOptimized(walletAddress: string): Promise<{
+    currentBalances: Record<string, number>;
+    totalHollowvoxSold: number;
+    totalXlmReceived: number;
+    averageSellPrice: number;
+    estimatedProfit: number;
+    actionFundAllocation: number;
+    impactFundAllocation: number;
+    totalLiquidityProvided: number;
+    transactionCount: number;
+    lastTransactionDate: string | null;
+    recentTransactions: Array<{
+      id: string;
+      date: string;
+      type: string;
+      hollowvoxAmount: number;
+      xlmAmount: number;
+      price: number;
+      counterparty?: string;
+      poolShares?: number;
+    }>;
+    error?: string;
+  }> {
+    try {
+      // Get current balances
+      const currentBalances = await this.getAccountBalances(walletAddress);
+
+      // Check wallet sync status
+      const wallet = await db
+        .select()
+        .from(profitTrackerWalletsTable)
+        .where(eq(profitTrackerWalletsTable.address, walletAddress))
+        .limit(1);
+
+      let walletRecord = wallet[0];
+
+      // If wallet doesn't exist, this will be handled by the caller
+      if (!walletRecord) {
+        console.log(`Wallet ${walletAddress} not found in database`);
+        return await this.analyzeWalletActivity(walletAddress); // Fallback to original method
+      }
+
+      // Sync trades from Stellar (incremental or full)
+      await this.syncTradesFromStellar(walletAddress);
+
+      // Calculate aggregated metrics from database
+      const aggregatedData = await this.getAggregatedMetricsFromDB(
+        walletAddress
+      );
+
+      // Get recent transactions from database
+      const recentTransactions = await db
+        .select()
+        .from(profitTrackerTransactionsTable)
+        .where(eq(profitTrackerTransactionsTable.walletAddress, walletAddress))
+        .orderBy(desc(profitTrackerTransactionsTable.transactionDate))
+        .limit(20);
+
+      const formattedTransactions = recentTransactions.map((tx) => ({
+        id: tx.id,
+        date: tx.transactionDate.toISOString(),
+        type: tx.transactionType as "trade" | "payment" | "liquidity",
+        hollowvoxAmount: Number(tx.hollowvoxAmount || 0),
+        xlmAmount: Number(tx.xlmAmount || 0),
+        price: Number(tx.price || 0),
+        counterparty: tx.counterparty || undefined,
+        poolShares: tx.poolShares ? Number(tx.poolShares) : undefined,
+      }));
+
+      return {
+        currentBalances,
+        ...aggregatedData,
+        recentTransactions: formattedTransactions,
+      };
+    } catch (error) {
+      console.error(
+        `Error in optimized wallet analysis for ${walletAddress}:`,
+        error
+      );
+      // Fallback to original method on error
+      return await this.analyzeWalletActivity(walletAddress);
+    }
+  }
+
+  // Sync trades from Stellar to database
+  private async syncTradesFromStellar(walletAddress: string): Promise<void> {
+    const wallet = await db
+      .select()
+      .from(profitTrackerWalletsTable)
+      .where(eq(profitTrackerWalletsTable.address, walletAddress))
+      .limit(1);
+
+    if (!wallet[0]) return;
+
+    const walletRecord = wallet[0];
+    const isHistoricalSyncComplete = walletRecord.isHistoricalSyncComplete;
+    const lastSyncCursor = walletRecord.lastSyncCursor;
+
+    let cursor: string | undefined = undefined;
+    let fetchAllHistory = false;
+
+    if (!isHistoricalSyncComplete) {
+      // First time sync - get all history
+      fetchAllHistory = true;
+      console.log(`Starting historical sync for wallet ${walletAddress}`);
+    } else if (lastSyncCursor) {
+      // Incremental sync from last cursor
+      cursor = lastSyncCursor;
+      console.log(
+        `Incremental sync for wallet ${walletAddress} from cursor ${cursor}`
+      );
+    }
+
+    let allTrades: any[] = [];
+    let hasMore = true;
+    let newTradesCount = 0;
+
+    // Fetch trades using pagination
+    while (hasMore) {
+      const tradesBuilder = server
+        .trades()
+        .forAccount(walletAddress)
+        .limit(200)
+        .order("desc");
+
+      if (cursor) {
+        tradesBuilder.cursor(cursor);
+      }
+
+      const trades = await tradesBuilder.call();
+
+      if (trades.records.length === 0) {
+        break;
+      }
+
+      // Filter for HOLLOWVOX trades only
+      const hollowvoxTrades = trades.records.filter((trade) => {
+        const isBaseHollowvox =
+          trade.base_asset_code === HOLLOWVOX_ASSET_CODE &&
+          trade.base_asset_issuer === HOLLOWVOX_ISSUER;
+        const isCounterHollowvox =
+          trade.counter_asset_code === HOLLOWVOX_ASSET_CODE &&
+          trade.counter_asset_issuer === HOLLOWVOX_ISSUER;
+
+        return isBaseHollowvox || isCounterHollowvox;
+      });
+
+      // Process and store new trades
+      for (const trade of hollowvoxTrades) {
+        const isSellingHollowvox =
+          (trade.base_asset_code === HOLLOWVOX_ASSET_CODE &&
+            trade.base_asset_issuer === HOLLOWVOX_ISSUER &&
+            trade.base_account === walletAddress) ||
+          (trade.counter_asset_code === HOLLOWVOX_ASSET_CODE &&
+            trade.counter_asset_issuer === HOLLOWVOX_ISSUER &&
+            trade.counter_account === walletAddress &&
+            !trade.base_is_seller);
+
+        if (isSellingHollowvox) {
+          let hollowvoxAmount = 0;
+          let xlmAmount = 0;
+          let counterparty = "";
+
+          if (trade.base_asset_code === HOLLOWVOX_ASSET_CODE) {
+            hollowvoxAmount = parseFloat(trade.base_amount);
+            counterparty = trade.counter_account || "";
+            if (trade.counter_asset_type === "native") {
+              xlmAmount = parseFloat(trade.counter_amount);
+            }
+          } else {
+            hollowvoxAmount = parseFloat(trade.counter_amount);
+            counterparty = trade.base_account || "";
+            if (trade.base_asset_type === "native") {
+              xlmAmount = parseFloat(trade.base_amount);
+            }
+          }
+
+          const price = hollowvoxAmount > 0 ? xlmAmount / hollowvoxAmount : 0;
+
+          // Insert trade into database
+          try {
+            await db
+              .insert(profitTrackerTransactionsTable)
+              .values({
+                id: trade.id,
+                walletAddress: walletAddress,
+                transactionDate: new Date(trade.ledger_close_time),
+                transactionType: "trade",
+                hollowvoxAmount: hollowvoxAmount,
+                xlmAmount: xlmAmount,
+                price: price,
+                counterparty: counterparty,
+                stellarCursor: trade.paging_token,
+              })
+              .onConflictDoNothing();
+
+            newTradesCount++;
+          } catch (error) {
+            console.error(`Error inserting trade ${trade.id}:`, error);
+          }
+        }
+      }
+
+      // Update cursor for next iteration
+      const lastRecord = trades.records[trades.records.length - 1];
+      cursor = lastRecord?.paging_token;
+
+      // Stop if we got less than 200 records (last page) or if incremental sync
+      if (
+        trades.records.length < 200 ||
+        (!fetchAllHistory && newTradesCount > 0)
+      ) {
+        break;
+      }
+
+      console.log(
+        `Processed ${trades.records.length} trades, found ${hollowvoxTrades.length} HOLLOWVOX trades`
+      );
+    }
+
+    // Update wallet sync status
+    await db
+      .update(profitTrackerWalletsTable)
+      .set({
+        lastSyncCursor: cursor,
+        lastSyncDate: new Date(),
+        isHistoricalSyncComplete: true,
+        updatedAt: new Date(),
+      })
+      .where(eq(profitTrackerWalletsTable.address, walletAddress));
+
+    console.log(
+      `Sync complete for ${walletAddress}: ${newTradesCount} new trades processed`
+    );
+  }
+
+  // Get aggregated metrics from database
+  private async getAggregatedMetricsFromDB(walletAddress: string): Promise<{
+    totalHollowvoxSold: number;
+    totalXlmReceived: number;
+    averageSellPrice: number;
+    estimatedProfit: number;
+    actionFundAllocation: number;
+    impactFundAllocation: number;
+    totalLiquidityProvided: number;
+    transactionCount: number;
+    lastTransactionDate: string | null;
+  }> {
+    // Get aggregated trade data
+    const aggregates = await db
+      .select({
+        totalHollowvoxSold: sum(profitTrackerTransactionsTable.hollowvoxAmount),
+        totalXlmReceived: sum(profitTrackerTransactionsTable.xlmAmount),
+        transactionCount: count(profitTrackerTransactionsTable.id),
+      })
+      .from(profitTrackerTransactionsTable)
+      .where(eq(profitTrackerTransactionsTable.walletAddress, walletAddress));
+
+    // Get latest transaction date
+    const latestTransaction = await db
+      .select({
+        lastTransactionDate: profitTrackerTransactionsTable.transactionDate,
+      })
+      .from(profitTrackerTransactionsTable)
+      .where(eq(profitTrackerTransactionsTable.walletAddress, walletAddress))
+      .orderBy(desc(profitTrackerTransactionsTable.transactionDate))
+      .limit(1);
+
+    const totalHollowvoxSold = Number(aggregates[0]?.totalHollowvoxSold || 0);
+    const totalXlmReceived = Number(aggregates[0]?.totalXlmReceived || 0);
+    const transactionCount = Number(aggregates[0]?.transactionCount || 0);
+    const averageSellPrice =
+      totalHollowvoxSold > 0 ? totalXlmReceived / totalHollowvoxSold : 0;
+
+    // Primary metric: XLM earnings = actual profit
+    const estimatedProfit = totalXlmReceived; // Profit = XLM earned from HOLLOWVOX sales
+    const actionFundAllocation = estimatedProfit * 0.1; // 10% for $ACTION purchases
+    const impactFundAllocation = estimatedProfit * 0.1; // 10% for Impact Fund
+    const lastTransactionDate =
+      latestTransaction[0]?.lastTransactionDate?.toISOString() || null;
+
+    return {
+      totalHollowvoxSold,
+      totalXlmReceived,
+      averageSellPrice,
+      estimatedProfit,
+      actionFundAllocation,
+      impactFundAllocation,
+      totalLiquidityProvided: 0, // TODO: Calculate from LP transactions
+      transactionCount,
+      lastTransactionDate,
+    };
   }
 
   async updateAllWallets(walletAddresses: string[]): Promise<{
