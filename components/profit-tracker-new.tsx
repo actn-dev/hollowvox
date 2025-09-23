@@ -312,19 +312,74 @@ export function ProfitTracker() {
                       <h4 className="font-semibold mb-2 text-sm">
                         Current Balances
                       </h4>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                        {Object.entries(wallet.currentBalances).map(
-                          ([asset, balance]) => (
-                            <div key={asset} className="text-center">
-                              <div className="text-muted-foreground">
-                                {asset.slice(0, 10)}...
+                      <div className="grid grid-cols-3 gap-2 text-xs">
+                        {/* XLM Balance */}
+                        <div className="text-center p-2 bg-background/30 rounded">
+                          <div className="font-semibold text-blue-400">XLM</div>
+                          <div className="font-mono font-bold mt-1">
+                            {(
+                              wallet.currentBalances["XLM"] || 0
+                            ).toLocaleString()}
+                          </div>
+                        </div>
+
+                        {/* HOLLOWVOX Balance */}
+                        {(() => {
+                          const hollowvoxAsset = Object.keys(
+                            wallet.currentBalances
+                          ).find((asset) => asset.startsWith("HOLLOWVOX:"));
+                          const hollowvoxBalance = hollowvoxAsset
+                            ? wallet.currentBalances[hollowvoxAsset]
+                            : 0;
+                          const issuer = hollowvoxAsset
+                            ? hollowvoxAsset.split(":")[1]
+                            : "";
+
+                          return (
+                            <div className="text-center p-2 bg-background/30 rounded">
+                              <div className="font-semibold text-green-400">
+                                HOLLOWVOX
                               </div>
-                              <div className="font-mono font-bold">
-                                {Number(balance).toLocaleString()}
+                              {issuer && (
+                                <div className="text-muted-foreground text-xs">
+                                  {issuer.slice(0, 4)}...{issuer.slice(-4)}
+                                </div>
+                              )}
+                              <div className="font-mono font-bold mt-1">
+                                {Number(hollowvoxBalance).toLocaleString()}
                               </div>
                             </div>
-                          )
-                        )}
+                          );
+                        })()}
+
+                        {/* LP Balance */}
+                        {(() => {
+                          const lpAsset = Object.keys(
+                            wallet.currentBalances
+                          ).find(
+                            (asset) =>
+                              asset.includes("Pool") ||
+                              asset.includes("LP") ||
+                              asset.includes("liquidity")
+                          );
+                          const lpBalance = lpAsset
+                            ? wallet.currentBalances[lpAsset]
+                            : 0;
+
+                          return (
+                            <div className="text-center p-2 bg-background/30 rounded">
+                              <div className="font-semibold text-purple-400">
+                                LP
+                              </div>
+                              <div className="text-muted-foreground text-xs">
+                                Pool Shares
+                              </div>
+                              <div className="font-mono font-bold mt-1">
+                                {Number(lpBalance).toLocaleString()}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -395,10 +450,10 @@ export function ProfitTracker() {
                       wallet.recentTransactions.length > 0 && (
                         <div className="bg-muted/20 rounded-lg p-3">
                           <h4 className="font-semibold mb-2 text-sm">
-                            Recent Transactions
+                            Recent Transactions (Latest 3)
                           </h4>
                           <div className="space-y-2 max-h-60 overflow-y-auto">
-                            {wallet.recentTransactions.map((tx) => (
+                            {wallet.recentTransactions.slice(0, 3).map((tx) => (
                               <div
                                 key={tx.id}
                                 className="flex justify-between items-center p-2 bg-background/50 rounded text-xs"

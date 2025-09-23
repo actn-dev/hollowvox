@@ -158,6 +158,7 @@ export const profitTrackerSnapshotsTable = createTable(
     totalLiquidityProvided: d.real("total_liquidity_provided").default(0),
     transactionCount: d.integer("transaction_count").default(0),
     lastTransactionDate: d.text("last_transaction_date", { length: 50 }),
+    // Changed to TEXT from JSON for better compatibility
     createdAt: d
       .integer("created_at", { mode: "timestamp" })
       .notNull()
