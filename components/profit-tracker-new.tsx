@@ -234,268 +234,283 @@ export function ProfitTracker() {
         {/* Wallet Details */}
         <div className="space-y-4">
           <h3 className="font-orbitron text-xl font-bold">Tracked Wallets</h3>
-          {profitData.wallets.map((wallet) => (
-            <Card key={wallet.address} className="bg-muted/10">
-              <CardHeader className="pb-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <Wallet
-                      className="h-6 w-6"
-                      style={{ color: wallet.color }}
-                    />
-                    <div>
-                      <CardTitle className="text-lg flex items-center gap-2">
-                        {wallet.name}
-                        {wallet.address === LIQUIDITY_PROVIDER_WALLET && (
-                          <Badge
-                            variant="outline"
-                            className="border-blue-400 text-blue-400"
-                          >
-                            <Droplets className="h-3 w-3 mr-1" />
-                            LP
-                          </Badge>
-                        )}
-                      </CardTitle>
-                      <CardDescription className="text-sm">
-                        {wallet.description}
-                      </CardDescription>
+          {profitData.wallets
+            .sort((a, b) => {
+              const aIsPrimary = a.name.toLowerCase().includes("primary");
+              const bIsPrimary = b.name.toLowerCase().includes("primary");
+              if (aIsPrimary && !bIsPrimary) return -1;
+              if (!aIsPrimary && bIsPrimary) return 1;
+              return 0;
+            })
+            .map((wallet) => (
+              <Card key={wallet.address} className="bg-muted/10">
+                <CardHeader className="pb-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <Wallet
+                        className="h-6 w-6"
+                        style={{ color: wallet.color }}
+                      />
+                      <div>
+                        <CardTitle className="text-lg flex items-center gap-2">
+                          {wallet.name}
+                          {wallet.address === LIQUIDITY_PROVIDER_WALLET && (
+                            <Badge
+                              variant="outline"
+                              className="border-blue-400 text-blue-400"
+                            >
+                              <Droplets className="h-3 w-3 mr-1" />
+                              LP
+                            </Badge>
+                          )}
+                        </CardTitle>
+                        <CardDescription className="text-sm">
+                          {wallet.description}
+                        </CardDescription>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        setShowTransactions(
-                          showTransactions === wallet.address
-                            ? null
-                            : wallet.address
-                        )
-                      }
-                    >
-                      <Activity className="h-4 w-4 mr-2" />
-                      {showTransactions === wallet.address
-                        ? "Hide"
-                        : "Show"}{" "}
-                      Transactions
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 w-8 p-0"
-                      asChild
-                    >
-                      <a
-                        href={`https://stellar.expert/explorer/public/account/${wallet.address}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="View on StellarExpert"
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setShowTransactions(
+                            showTransactions === wallet.address
+                              ? null
+                              : wallet.address
+                          )
+                        }
                       >
-                        <ExternalLink className="h-4 w-4" />
-                      </a>
-                    </Button>
+                        <Activity className="h-4 w-4 mr-2" />
+                        {showTransactions === wallet.address
+                          ? "Hide"
+                          : "Show"}{" "}
+                        Transactions
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        asChild
+                      >
+                        <a
+                          href={`https://stellar.expert/explorer/public/account/${wallet.address}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="View on StellarExpert"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {!wallet ? (
-                  <Alert className="border-red-500/50 bg-red-500/10">
-                    <AlertTriangle className="h-4 w-4 text-red-400" />
-                    <AlertDescription className="text-red-200">
-                      Error: Wallet not found
-                    </AlertDescription>
-                  </Alert>
-                ) : (
-                  <div className="space-y-4">
-                    {/* Current Balances */}
-                    <div className="bg-muted/20 rounded-lg p-3">
-                      <h4 className="font-semibold mb-2 text-sm">
-                        Current Balances
-                      </h4>
-                      <div className="grid grid-cols-3 gap-2 text-xs">
-                        {/* XLM Balance */}
-                        <div className="text-center p-2 bg-background/30 rounded">
-                          <div className="font-semibold text-blue-400">XLM</div>
-                          <div className="font-mono font-bold mt-1">
-                            {(
-                              wallet.currentBalances["XLM"] || 0
-                            ).toLocaleString()}
+                </CardHeader>
+                <CardContent>
+                  {!wallet ? (
+                    <Alert className="border-red-500/50 bg-red-500/10">
+                      <AlertTriangle className="h-4 w-4 text-red-400" />
+                      <AlertDescription className="text-red-200">
+                        Error: Wallet not found
+                      </AlertDescription>
+                    </Alert>
+                  ) : (
+                    <div className="space-y-4">
+                      {/* Current Balances */}
+                      <div className="bg-muted/20 rounded-lg p-3">
+                        <h4 className="font-semibold mb-2 text-sm">
+                          Current Balances
+                        </h4>
+                        <div className="grid grid-cols-3 gap-2 text-xs">
+                          {/* XLM Balance */}
+                          <div className="text-center p-2 bg-background/30 rounded">
+                            <div className="font-semibold text-blue-400">
+                              XLM
+                            </div>
+                            <div className="font-mono font-bold mt-1">
+                              {(
+                                wallet.currentBalances["XLM"] || 0
+                              ).toLocaleString()}
+                            </div>
                           </div>
-                        </div>
 
-                        {/* HOLLOWVOX Balance */}
-                        {(() => {
-                          const hollowvoxAsset = Object.keys(
-                            wallet.currentBalances
-                          ).find((asset) => asset.startsWith("HOLLOWVOX:"));
-                          const hollowvoxBalance = hollowvoxAsset
-                            ? wallet.currentBalances[hollowvoxAsset]
-                            : 0;
-                          const issuer = hollowvoxAsset
-                            ? hollowvoxAsset.split(":")[1]
-                            : "";
+                          {/* HOLLOWVOX Balance */}
+                          {(() => {
+                            const hollowvoxAsset = Object.keys(
+                              wallet.currentBalances
+                            ).find((asset) => asset.startsWith("HOLLOWVOX:"));
+                            const hollowvoxBalance = hollowvoxAsset
+                              ? wallet.currentBalances[hollowvoxAsset]
+                              : 0;
+                            const issuer = hollowvoxAsset
+                              ? hollowvoxAsset.split(":")[1]
+                              : "";
 
-                          return (
-                            <div className="text-center p-2 bg-background/30 rounded">
-                              <div className="font-semibold text-green-400">
-                                HOLLOWVOX
+                            return (
+                              <div className="text-center p-2 bg-background/30 rounded">
+                                <div className="font-semibold text-green-400">
+                                  HOLLOWVOX
+                                </div>
+                                {issuer && (
+                                  <div className="text-muted-foreground text-xs">
+                                    {issuer.slice(0, 4)}...{issuer.slice(-4)}
+                                  </div>
+                                )}
+                                <div className="font-mono font-bold mt-1">
+                                  {Number(hollowvoxBalance).toLocaleString()}
+                                </div>
                               </div>
-                              {issuer && (
+                            );
+                          })()}
+
+                          {/* LP Balance */}
+                          {(() => {
+                            const lpAsset = Object.keys(
+                              wallet.currentBalances
+                            ).find(
+                              (asset) =>
+                                asset.includes("Pool") ||
+                                asset.includes("LP") ||
+                                asset.includes("liquidity")
+                            );
+                            const lpBalance = lpAsset
+                              ? wallet.currentBalances[lpAsset]
+                              : 0;
+
+                            return (
+                              <div className="text-center p-2 bg-background/30 rounded">
+                                <div className="font-semibold text-purple-400">
+                                  LP
+                                </div>
                                 <div className="text-muted-foreground text-xs">
-                                  {issuer.slice(0, 4)}...{issuer.slice(-4)}
+                                  Pool Shares
                                 </div>
-                              )}
-                              <div className="font-mono font-bold mt-1">
-                                {Number(hollowvoxBalance).toLocaleString()}
+                                <div className="font-mono font-bold mt-1">
+                                  {Number(lpBalance).toLocaleString()}
+                                </div>
                               </div>
-                            </div>
-                          );
-                        })()}
+                            );
+                          })()}
+                        </div>
+                      </div>
 
-                        {/* LP Balance */}
-                        {(() => {
-                          const lpAsset = Object.keys(
-                            wallet.currentBalances
-                          ).find(
-                            (asset) =>
-                              asset.includes("Pool") ||
-                              asset.includes("LP") ||
-                              asset.includes("liquidity")
-                          );
-                          const lpBalance = lpAsset
-                            ? wallet.currentBalances[lpAsset]
-                            : 0;
+                      {/* Trading Metrics */}
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm">
+                        <div>
+                          <div className="text-muted-foreground">
+                            HOLLOWVOX Sold
+                          </div>
+                          <div className="font-mono font-bold">
+                            {wallet.totalHollowvoxSold.toLocaleString()}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">
+                            XLM Received
+                          </div>
+                          <div className="font-mono font-bold text-green-400">
+                            {wallet.totalXlmReceived.toFixed(2)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">Avg Price</div>
+                          <div className="font-mono font-bold">
+                            {wallet.averageSellPrice.toFixed(6)} XLM
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">
+                            $ACTION Fund
+                          </div>
+                          <div className="font-mono font-bold text-primary">
+                            {wallet.actionFundAllocation.toFixed(2)} XLM
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">
+                            Impact Fund
+                          </div>
+                          <div className="font-mono font-bold text-pink-400">
+                            {wallet.impactFundAllocation.toFixed(2)} XLM
+                          </div>
+                        </div>
+                      </div>
 
-                          return (
-                            <div className="text-center p-2 bg-background/30 rounded">
-                              <div className="font-semibold text-purple-400">
-                                LP
-                              </div>
-                              <div className="text-muted-foreground text-xs">
-                                Pool Shares
-                              </div>
-                              <div className="font-mono font-bold mt-1">
-                                {Number(lpBalance).toLocaleString()}
-                              </div>
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    </div>
-
-                    {/* Trading Metrics */}
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm">
-                      <div>
-                        <div className="text-muted-foreground">
-                          HOLLOWVOX Sold
-                        </div>
-                        <div className="font-mono font-bold">
-                          {wallet.totalHollowvoxSold.toLocaleString()}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-muted-foreground">
-                          XLM Received
-                        </div>
-                        <div className="font-mono font-bold text-green-400">
-                          {wallet.totalXlmReceived.toFixed(2)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-muted-foreground">Avg Price</div>
-                        <div className="font-mono font-bold">
-                          {wallet.averageSellPrice.toFixed(6)} XLM
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-muted-foreground">
-                          $ACTION Fund
-                        </div>
-                        <div className="font-mono font-bold text-primary">
-                          {wallet.actionFundAllocation.toFixed(2)} XLM
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-muted-foreground">Impact Fund</div>
-                        <div className="font-mono font-bold text-pink-400">
-                          {wallet.impactFundAllocation.toFixed(2)} XLM
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Liquidity Metrics (only for LP wallet) */}
-                    {wallet.address === LIQUIDITY_PROVIDER_WALLET &&
-                      wallet.totalLiquidityProvided > 0 && (
-                        <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3">
-                          <h4 className="font-semibold mb-2 text-sm flex items-center gap-2">
-                            <Droplets className="h-4 w-4 text-blue-400" />
-                            Liquidity Pool Contributions
-                          </h4>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
-                            <div>
-                              <div className="text-muted-foreground">
-                                Total Provided
-                              </div>
-                              <div className="font-mono font-bold text-blue-400">
-                                {wallet.totalLiquidityProvided.toFixed(2)}{" "}
-                                Shares
+                      {/* Liquidity Metrics (only for LP wallet) */}
+                      {wallet.address === LIQUIDITY_PROVIDER_WALLET &&
+                        wallet.totalLiquidityProvided > 0 && (
+                          <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3">
+                            <h4 className="font-semibold mb-2 text-sm flex items-center gap-2">
+                              <Droplets className="h-4 w-4 text-blue-400" />
+                              Liquidity Pool Contributions
+                            </h4>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
+                              <div>
+                                <div className="text-muted-foreground">
+                                  Total Provided
+                                </div>
+                                <div className="font-mono font-bold text-blue-400">
+                                  {wallet.totalLiquidityProvided.toFixed(2)}{" "}
+                                  Shares
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                      )}
+                        )}
 
-                    {/* Recent Transactions */}
-                    {showTransactions === wallet.address &&
-                      wallet.recentTransactions.length > 0 && (
-                        <div className="bg-muted/20 rounded-lg p-3">
-                          <h4 className="font-semibold mb-2 text-sm">
-                            Recent Transactions (Latest 3)
-                          </h4>
-                          <div className="space-y-2 max-h-60 overflow-y-auto">
-                            {wallet.recentTransactions.slice(0, 3).map((tx) => (
-                              <div
-                                key={tx.id}
-                                className="flex justify-between items-center p-2 bg-background/50 rounded text-xs"
-                              >
-                                <div>
-                                  <div className="font-medium">
-                                    {tx.type === "sell" && "HOLLOWVOX Sale"}
-                                    {tx.type === "liquidity_deposit" &&
-                                      "LP Deposit"}
-                                    {tx.type === "payment" && "Payment"}
+                      {/* Recent Transactions */}
+                      {showTransactions === wallet.address &&
+                        wallet.recentTransactions.length > 0 && (
+                          <div className="bg-muted/20 rounded-lg p-3">
+                            <h4 className="font-semibold mb-2 text-sm">
+                              Recent Transactions (Latest 3)
+                            </h4>
+                            <div className="space-y-2 max-h-60 overflow-y-auto">
+                              {wallet.recentTransactions
+                                .slice(0, 3)
+                                .map((tx) => (
+                                  <div
+                                    key={tx.id}
+                                    className="flex justify-between items-center p-2 bg-background/50 rounded text-xs"
+                                  >
+                                    <div>
+                                      <div className="font-medium">
+                                        {tx.type === "sell" && "HOLLOWVOX Sale"}
+                                        {tx.type === "liquidity_deposit" &&
+                                          "LP Deposit"}
+                                        {tx.type === "payment" && "Payment"}
+                                      </div>
+                                      <div className="text-muted-foreground">
+                                        {new Date(tx.date).toLocaleDateString()}
+                                      </div>
+                                    </div>
+                                    <div className="text-right">
+                                      {tx.hollowvoxAmount > 0 && (
+                                        <div className="text-red-400">
+                                          -{tx.hollowvoxAmount.toFixed(2)}{" "}
+                                          HOLLOWVOX
+                                        </div>
+                                      )}
+                                      {tx.xlmAmount > 0 && (
+                                        <div className="text-green-400">
+                                          +{tx.xlmAmount.toFixed(2)} XLM
+                                        </div>
+                                      )}
+                                      {tx.poolShares && (
+                                        <div className="text-blue-400">
+                                          +{tx.poolShares.toFixed(2)} Shares
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
-                                  <div className="text-muted-foreground">
-                                    {new Date(tx.date).toLocaleDateString()}
-                                  </div>
-                                </div>
-                                <div className="text-right">
-                                  {tx.hollowvoxAmount > 0 && (
-                                    <div className="text-red-400">
-                                      -{tx.hollowvoxAmount.toFixed(2)} HOLLOWVOX
-                                    </div>
-                                  )}
-                                  {tx.xlmAmount > 0 && (
-                                    <div className="text-green-400">
-                                      +{tx.xlmAmount.toFixed(2)} XLM
-                                    </div>
-                                  )}
-                                  {tx.poolShares && (
-                                    <div className="text-blue-400">
-                                      +{tx.poolShares.toFixed(2)} Shares
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            ))}
+                                ))}
+                            </div>
                           </div>
-                        </div>
-                      )}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          ))}
+                        )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
         </div>
 
         {/* Disclaimer */}
