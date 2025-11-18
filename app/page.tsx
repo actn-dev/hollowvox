@@ -6,8 +6,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { ProjectsGrid } from "@/components/projects-grid";
 import { ConnectWallet } from "@/components/wallet-connect";
+import { redirect } from "next/navigation";
 
-export default function HomePage() {
+export default function RootPage() {
+  redirect("/entry");
+}
+
+function HomePage() {
   return (
     <div className="relative overflow-hidden">
       <div className="relative z-10">
